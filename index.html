@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo Talk English</title>
+<style>
+  body { font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 12px; color: #222; background: #fafafa; }
+  h1 { font-size: 20px; margin: 4px 0 10px; }
+  .settings { font-size: 14px; margin-bottom: 8px; }
+  .settings select, .settings input { font-size: 14px; }
+  img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; background: #ddd; display: block; }
+  button { font-size: 16px; padding: 10px 14px; margin: 6px 6px 0 0; border: 1px solid #888; border-radius: 6px; background: #fff; }
+  button.main { background: #222; color: #fff; border-color: #222; }
+  button:disabled { opacity: 0.5; }
+  textarea { width: 100%; height: 70px; font-size: 16px; box-sizing: border-box; margin-top: 4px; }
+  .box { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 10px; margin-top: 10px; }
+  .label { font-size: 12px; color: #666; margin-top: 8px; }
+  .box p { margin: 2px 0 0; }
+  .red { color: #c00; }
+  #log p { margin: 6px 0; }
+  #status { font-size: 14px; color: #c00; min-height: 1.2em; }
+  #phraseList p { margin: 4px 0; }
+</style>
+</head>
+<body>
+<h1>Photo Talk English</h1>
+
+<div class="settings">
+  AI：<select id="provider">
+    <option value="groq">Groq</option>
+    <option value="claude">Claude</option>
+    <option value="gemini">Gemini</option>
+  </select>
+  合言葉：<input id="pass" type="password" size="10">
+  <label><input id="lessonOn" type="checkbox"> コアイメージ・レッスン</label>
+</div>
+
+<img id="photo" alt="練習用の写真">
+<button id="nextBtn">次の写真</button>
+
+<div class="box" id="phraseBox" hidden>
+  <div class="label">今日の単語（単語帳から）</div>
+  <p id="coreWord"></p>
+  <div class="label">コアイメージ</div>
+  <p id="coreImage" class="red"></p>
+  <p id="corePicture"></p>
+  <div class="label">いろいろな場面での使い方</div>
+  <div id="phraseList"></div>
+  <button id="exampleBtn">例文を聞く</button>
+  <div class="label">あなたが使えた場面</div>
+  <p id="scenesDone">まだありません。まずは写真について、この単語を使って話してみましょう</p>
+</div>
+
+<div class="box">
+  <div class="label">写真について英語で話してください（文字で打ってもOK）</div>
+  <textarea id="input" placeholder="例: There is a dog on the beach."></textarea>
+  <button id="micBtn" class="main">話す</button>
+  <button id="sendBtn">送信</button>
+</div>
+
+<p id="status"></p>
+
+<div class="box" id="resultBox" hidden>
+  <div class="label">直した文</div><p id="corrected" class="red"></p>
+  <div class="label">よかった点</div><p id="good"></p>
+  <div class="label">アドバイス</div><p id="advice"></p>
+  <div class="label">もっと自然な言い方</div><p id="better"></p>
+  <div class="label">AIからの返事</div><p id="reply"></p>
+  <div id="hintArea" hidden><div class="label">コアイメージから見ると</div><p id="phraseHint"></p></div>
+  <button id="speakBtn">もう一度聞く</button>
+</div>
+
+<div class="box" id="logBox" hidden>
+  <div class="label">この写真での会話</div>
+  <div id="log"></div>
+</div>
+
+<script>
+// ===== ここに手順2でメモしたGASのURL（最後が /exec）を貼る =====
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbxozJtHfVnpsUhg1qLLx6wIHQcHeaJcFeq8HS-skLm4lI_jIukH6pyumYgdRtgkorr_/exec';
+
+const $ = (id) => document.getElementById(id);
+let imageId = null;   // いま表示している写真の番号
+let history = [];     // この写真での会話のやり取り
+let photoIds = [];    // 写真の番号の候補
+let lastSpeech = [];  // 最後に読み上げた文
+let targets = [];     // 今日の単語（コアイメージ・レッスンのとき）
+let core = null;      // 単語のコアイメージと例文
+let scenesDone = [];  // 単語を使えた場面
+
+function setStatus(text) { $('status').textContent = text; }
+
+// ----- 設定（AIの種類と合言葉）をブラウザに覚えさせる -----
+function loadSetting(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+function saveSetting(key, value) { try { localStorage.setItem(key, value); } catch (e) {} }
+$('provider').value = loadSetting('provider') || 'claude';
+$('pass').value = loadSetting('pass') || '';
+$('provider').onchange = () => saveSetting('provider', $('provider').value);
+$('pass').onchange = () => saveSetting('pass', $('pass').value);
+$('lessonOn').checked = loadSetting('lessonOn') === '1';
+$('lessonOn').onchange = () => {
+  saveSetting('lessonOn', $('lessonOn').checked ? '1' : '0');
+  loadPhrases();
+};
+
+// ----- 裏方（GAS）に依頼を送る -----
+async function callGas(data) {
+  if (GAS_URL.indexOf('https://') !== 0) throw new Error('GAS_URL が設定されていません');
+  data.pass = $('pass').value;
+  const res = await fetch(GAS_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(data)
+  });
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error);
+  return json;
+}
+
+// ----- コアイメージ・レッスン -----
+function showLesson() {
+  $('phraseBox').hidden = targets.length === 0;
+  if (targets.length === 0) return;
+  const t = targets[0];
+  $('coreWord').textContent = t.front + (t.back ? '　―　' + t.back : '');
+  $('coreImage').textContent = core ? core.core : '';
+  $('corePicture').textContent = core ? core.picture : '';
+  const list = $('phraseList');
+  list.innerHTML = '';
+  ((core && core.examples) || []).forEach((x) => {
+    const p = document.createElement('p');
+    p.textContent = '【' + x.scene + '】' + x.en + '　' + x.ja;
+    list.appendChild(p);
+  });
+  $('scenesDone').textContent = scenesDone.length
+    ? scenesDone.join('、') + '（' + scenesDone.length + '場面）'
+    : 'まだありません。まずは写真について、この単語を使って話してみましょう';
+}
+
+async function loadPhrases() {
+  targets = [];
+  core = null;
+  scenesDone = [];
+  showLesson();
+  if (!$('lessonOn').checked) return;
+  setStatus('単語帳から単語を選んで、コアイメージを作っています...');
+  try {
+    const data = await callGas({ action: 'phrases', provider: $('provider').value });
+    targets = data.phrases;
+    core = data.core;
+    showLesson();
+    setStatus('');
+  } catch (e) {
+    setStatus('単語帳を読めませんでした: ' + e.message);
+  }
+}
+$('exampleBtn').onclick = () => speak(((core && core.examples) || []).map((x) => x.en));
+
+// ----- 写真 -----
+async function loadPhotoList() {
+  const page = Math.floor(Math.random() * 10) + 1;
+  const res = await fetch('https://picsum.photos/v2/list?page=' + page + '&limit=100');
+  const list = await res.json();
+  photoIds = list.map((p) => p.id);
+}
+
+async function nextPhoto() {
+  setStatus('写真を読み込み中...');
+  try {
+    if (photoIds.length === 0) await loadPhotoList();
+    imageId = photoIds.splice(Math.floor(Math.random() * photoIds.length), 1)[0];
+  } catch (e) {
+    imageId = String(Math.floor(Math.random() * 80)); // 一覧が取れないときの予備
+  }
+  $('photo').src = 'https://picsum.photos/id/' + imageId + '/640/480';
+  history = [];
+  $('log').innerHTML = '';
+  $('logBox').hidden = true;
+  $('resultBox').hidden = true;
+  $('input').value = '';
+  speechSynthesis.cancel();
+  setStatus('');
+  loadPhrases();
+}
+$('photo').onerror = () => setStatus('写真が表示されないときは「次の写真」を押してください');
+$('nextBtn').onclick = nextPhoto;
+
+// ----- 声を文字にする（音声認識） -----
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+let listening = false;
+if (SR) {
+  rec = new SR();
+  rec.lang = 'en-US';
+  rec.interimResults = true;
+  rec.continuous = false;
+  rec.onresult = (e) => {
+    let text = '';
+    for (const r of e.results) text += r[0].transcript;
+    $('input').value = text;
+  };
+  rec.onend = () => { listening = false; $('micBtn').textContent = '話す'; };
+  rec.onerror = (e) => setStatus('音声入力のエラー: ' + e.error);
+} else {
+  $('micBtn').disabled = true;
+  setStatus('このブラウザは音声入力に対応していません。文字で入力してください。');
+}
+$('micBtn').onclick = () => {
+  if (!rec) return;
+  if (listening) { rec.stop(); return; }
+  speechSynthesis.cancel();
+  $('input').value = '';
+  setStatus('');
+  rec.start();
+  listening = true;
+  $('micBtn').textContent = '止める';
+};
+
+// ----- 文字を声にする（読み上げ） -----
+function speak(texts) {
+  speechSynthesis.cancel();
+  const voices = speechSynthesis.getVoices();
+  const voice = voices.find((v) => v.lang === 'en-US') || voices.find((v) => v.lang.startsWith('en'));
+  texts.filter((t) => t).forEach((t) => {
+    const u = new SpeechSynthesisUtterance(t);
+    u.lang = 'en-US';
+    u.rate = 0.9;
+    if (voice) u.voice = voice;
+    speechSynthesis.speak(u);
+  });
+  lastSpeech = texts;
+}
+$('speakBtn').onclick = () => speak(lastSpeech);
+
+// ----- 会話の記録 -----
+function addLog(who, text) {
+  const p = document.createElement('p');
+  p.textContent = who + '： ' + text;
+  $('log').appendChild(p);
+  $('logBox').hidden = false;
+}
+
+// ----- 送信してAIの返事を受け取る -----
+async function send() {
+  const text = $('input').value.trim();
+  if (!text) { setStatus('英語を話すか、入力してください'); return; }
+  if (imageId === null) return;
+
+  // iPhoneで読み上げを有効にするためのおまじない（ボタンを押した瞬間に一度だけ呼ぶ）
+  speechSynthesis.speak(new SpeechSynthesisUtterance(''));
+
+  $('sendBtn').disabled = true;
+  setStatus('AIが考えています...');
+  history.push({ role: 'user', text: text });
+  addLog('あなた', text);
+
+  try {
+    const data = await callGas({ provider: $('provider').value, imageId: imageId, history: history, targets: targets, core: core });
+
+    const r = data.result;
+    $('corrected').textContent = r.corrected;
+    $('good').textContent = r.good;
+    $('advice').textContent = r.advice;
+    $('better').textContent = r.better;
+    $('reply').textContent = r.reply;
+    $('phraseHint').textContent = r.phrase_hint;
+    $('hintArea').hidden = !r.phrase_hint;
+    $('resultBox').hidden = false;
+    if (r.used) {
+      const scene = r.scene || '写真';
+      if (scenesDone.indexOf(scene) < 0) scenesDone.push(scene);
+      showLesson();
+    }
+
+    history.push({ role: 'assistant', text: r.reply });
+    addLog('AI', r.reply);
+    $('input').value = '';
+    setStatus('');
+    speak([r.corrected, r.reply]);
+  } catch (e) {
+    history.pop();
+    setStatus('エラー: ' + e.message);
+  } finally {
+    $('sendBtn').disabled = false;
+  }
+}
+$('sendBtn').onclick = send;
+
+nextPhoto();
+</script>
+</body>
+</html>
