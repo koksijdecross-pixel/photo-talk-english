@@ -304,7 +304,8 @@ async function send() {
 }
 $('sendBtn').onclick = send;
 
-nextPhoto();
+// 開いたときは写真を読み込まない（通信を節約するため、「次の写真」を押したときだけ読み込む）
+setStatus('「次の写真」を押すと写真が出ます');
 </script>
 </body>
 </html>
