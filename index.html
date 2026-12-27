@@ -5,26 +5,43 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Photo Talk English</title>
 <style>
-  body { font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 12px; color: #222; background: #fafafa; }
-  h1 { font-size: 20px; margin: 4px 0 10px; }
-  .settings { font-size: 14px; margin-bottom: 8px; }
-  .settings select, .settings input { font-size: 14px; }
-  img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; background: #ddd; display: block; }
-  button { font-size: 16px; padding: 10px 14px; margin: 6px 6px 0 0; border: 1px solid #888; border-radius: 6px; background: #fff; }
-  button.main { background: #222; color: #fff; border-color: #222; }
+  [hidden] { display: none !important; }
+  body { font-family: "Zen Maru Gothic", "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", sans-serif; max-width: 640px; margin: 0 auto; padding: 12px 12px 40px; color: #4a3b5c; background: linear-gradient(160deg, #ffe3f1 0%, #e3f4ff 50%, #fff6d9 100%) fixed; min-height: 100vh; }
+  h1 { font-size: 26px; margin: 6px 0 12px; text-align: center; background: linear-gradient(90deg, #ff6fa8, #ffb020, #3cc6a5, #4d8dff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .settings { font-size: 14px; margin-bottom: 8px; background: #fff; border-radius: 16px; padding: 8px 12px; box-shadow: 0 3px 0 #f3d1e4; }
+  .settings select, .settings input { font-size: 14px; border: 2px solid #ffc2dd; border-radius: 10px; padding: 4px 6px; background: #fff; }
+  img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 20px; background: #ffe0ef; display: block; border: 4px solid #fff; box-shadow: 0 4px 0 #ffb3d1; }
+  button { font-size: 16px; font-weight: bold; padding: 10px 16px; margin: 8px 6px 0 0; border: none; border-radius: 999px; background: #ffd166; color: #5a3d00; box-shadow: 0 3px 0 #e0a92e; cursor: pointer; }
+  button:active { transform: translateY(2px); box-shadow: 0 1px 0 #e0a92e; }
+  button.main { background: #ff6fa8; color: #fff; box-shadow: 0 3px 0 #d94f87; }
+  #nextBtn { background: #ff9ecb; color: #fff; box-shadow: 0 3px 0 #d96fa0; }
+  #micBtn { background: #3cc6a5; color: #fff; box-shadow: 0 3px 0 #22a185; }
+  #sendBtn { background: #4d8dff; color: #fff; box-shadow: 0 3px 0 #2f6cd6; }
+  #exampleBtn { background: #b79cff; color: #fff; box-shadow: 0 3px 0 #8f6fe0; }
+  #speakBtn { background: #ffb020; color: #fff; box-shadow: 0 3px 0 #d98e00; }
   button:disabled { opacity: 0.5; }
-  textarea { width: 100%; height: 70px; font-size: 16px; box-sizing: border-box; margin-top: 4px; }
-  .box { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 10px; margin-top: 10px; }
-  .label { font-size: 12px; color: #666; margin-top: 8px; }
-  .box p { margin: 2px 0 0; }
-  .red { color: #c00; }
-  #log p { margin: 6px 0; }
-  #status { font-size: 14px; color: #c00; min-height: 1.2em; }
-  #phraseList p { margin: 4px 0; }
+  textarea { width: 100%; height: 70px; font-size: 16px; box-sizing: border-box; margin-top: 4px; border: 2px dashed #9fd8ff; border-radius: 14px; padding: 8px; background: #f7fcff; }
+  .box { border-radius: 20px; padding: 12px 14px; margin-top: 12px; background: #fff; border: 3px solid #fff; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.05); }
+  .box.pink { background: #fff0f7; border-color: #ffc2dd; }
+  .box.blue { background: #eef7ff; border-color: #b5dcff; }
+  .box.yellow { background: #fffbea; border-color: #ffe08a; }
+  .box.green { background: #effcf7; border-color: #a8ecd6; }
+  .box.purple { background: #f6f1ff; border-color: #d4c2ff; }
+  .label { display: inline-block; font-size: 13px; font-weight: bold; color: #fff; background: #ff8fbf; border-radius: 999px; padding: 2px 10px; margin: 10px 0 4px; }
+  .box .label:first-child { margin-top: 0; }
+  .blue .label { background: #4d8dff; }
+  .yellow .label { background: #ffb020; }
+  .green .label { background: #3cc6a5; }
+  .purple .label { background: #9b7bff; }
+  .box p { margin: 4px 0 0; line-height: 1.6; }
+  .red { color: #e0457b; font-weight: bold; }
+  #log p { margin: 6px 0; padding: 6px 10px; border-radius: 12px; background: #fff; }
+  #status { font-size: 15px; color: #e0457b; min-height: 1.4em; font-weight: bold; text-align: center; }
+  #phraseList p { margin: 6px 0; padding: 6px 8px; background: #fff; border-radius: 10px; }
 </style>
 </head>
 <body>
-<h1>Photo Talk English</h1>
+<h1>🌈 Photo Talk English ✨</h1>
 
 <div class="settings">
   AI：<select id="provider">
@@ -39,7 +56,7 @@
 <img id="photo" alt="練習用の写真">
 <button id="nextBtn">次の写真</button>
 
-<div class="box" id="phraseBox" hidden>
+<div class="box purple" id="phraseBox" hidden>
   <div class="label">今日の単語（単語帳から）</div>
   <p id="coreWord"></p>
   <div class="label">コアイメージ</div>
@@ -52,7 +69,7 @@
   <p id="scenesDone">まだありません。まずは写真について、この単語を使って話してみましょう</p>
 </div>
 
-<div class="box">
+<div class="box blue">
   <div class="label">写真について英語で話してください（文字で打ってもOK）</div>
   <textarea id="input" placeholder="例: There is a dog on the beach."></textarea>
   <button id="micBtn" class="main">話す</button>
@@ -61,7 +78,7 @@
 
 <p id="status"></p>
 
-<div class="box" id="resultBox" hidden>
+<div class="box yellow" id="resultBox" hidden>
   <div class="label">直した文</div><p id="corrected" class="red"></p>
   <div class="label">よかった点</div><p id="good"></p>
   <div class="label">アドバイス</div><p id="advice"></p>
@@ -71,7 +88,7 @@
   <button id="speakBtn">もう一度聞く</button>
 </div>
 
-<div class="box" id="logBox" hidden>
+<div class="box green" id="logBox" hidden>
   <div class="label">この写真での会話</div>
   <div id="log"></div>
 </div>
@@ -194,7 +211,7 @@ if (SR) {
   rec = new SR();
   rec.lang = 'en-US';
   rec.interimResults = true;
-  rec.continuous = false;
+  rec.continuous = true;   // 話し終わっても止まらず、「止める」を押すまで聞き続ける
   rec.onresult = (e) => {
     let text = '';
     for (const r of e.results) text += r[0].transcript;
