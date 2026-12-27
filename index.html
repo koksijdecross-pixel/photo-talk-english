@@ -51,6 +51,9 @@
   #reward { font-weight: bold; color: #ff5c9e; margin-top: 8px; }
   .credit { font-size: 12px; color: #7a6a8c; margin: 6px 4px 0; }
   .credit a { color: #4d8dff; }
+  .own { margin-top: 4px; }
+  #addOwnBtn { background: #ffe066; color: #5a3d00; box-shadow: 0 3px 0 #e0b800; }
+  #ownCount { font-size: 13px; color: #7a6a8c; margin: 4px 4px 0; }
   #lastStars { font-size: 18px; color: #ffb020; font-weight: bold; }
 </style>
 </head>
@@ -68,8 +71,13 @@
 </div>
 
 <img id="photo" alt="練習用の写真">
-<p class="credit">写真：<a href="https://pixabay.com/" target="_blank" rel="noopener">Pixabay</a>（写真の出典）</p>
+<p class="credit" id="credit">写真：<a href="https://pixabay.com/" target="_blank" rel="noopener">Pixabay</a>（写真の出典）</p>
 <button id="nextBtn">次の写真</button>
+<div class="own">
+  <button id="addOwnBtn">＋ 自分の写真を追加</button>
+  <p id="ownCount"></p>
+  <input type="file" id="ownFile" accept="image/*" multiple hidden>
+</div>
 
 <div class="box green" id="gameBox">
   <div class="label">がんばりカード</div>
@@ -130,7 +138,8 @@
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbxozJtHfVnpsUhg1qLLx6wIHQcHeaJcFeq8HS-skLm4lI_jIukH6pyumYgdRtgkorr_/exec';
 
 const $ = (id) => document.getElementById(id);
-let imageUrl = null;  // いま表示している写真のアドレス（Pexelsの人の写真）
+let imageUrl = null;
+let imageIsOwn = false; // いまの写真が自分の写真かどうか  // いま表示している写真のアドレス（Pexelsの人の写真）
 let history = [];     // この写真での会話のやり取り
 let photoIds = [];    // 写真の番号の候補
 let lastSpeech = [];  // 最後に読み上げた文
@@ -206,6 +215,45 @@ async function loadPhrases() {
 }
 $('exampleBtn').onclick = () => speak(((core && core.examples) || []).map((x) => x.en));
 
+// ----- 自分の写真（この端末にだけ保存。練習のとき、たまに出てくる） -----
+const OWN_KEY = 'pte_own';
+function loadOwn() { try { return JSON.parse(localStorage.getItem(OWN_KEY)) || []; } catch (e) { return []; } }
+function saveOwn(list) { try { localStorage.setItem(OWN_KEY, JSON.stringify(list)); return true; } catch (e) { return false; } }
+function showOwnCount() { $('ownCount').textContent = '自分の写真：' + loadOwn().length + '枚（約5回に1回、たまに出ます）'; }
+function shrinkPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, 640 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * s);
+      c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.8));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('画像を読めませんでした')); };
+    img.src = url;
+  });
+}
+$('addOwnBtn').onclick = () => $('ownFile').click();
+$('ownFile').onchange = async (e) => {
+  const files = Array.from(e.target.files || []);
+  const list = loadOwn();
+  setStatus('写真を保存しています...');
+  try {
+    for (const f of files) list.push(await shrinkPhoto(f));
+    if (!saveOwn(list)) throw new Error('保存する容量がいっぱいです。古い写真を減らしてください');
+    setStatus('自分の写真を' + files.length + '枚保存しました');
+  } catch (err) {
+    setStatus('保存できませんでした: ' + err.message);
+  }
+  e.target.value = '';
+  showOwnCount();
+};
+showOwnCount();
+
 // ----- 写真 -----
 async function loadPhotoList() {
   const page = Math.floor(Math.random() * 10) + 1;
@@ -215,15 +263,26 @@ async function loadPhotoList() {
 }
 
 async function nextPhoto() {
-  setStatus('人の写真を探しています...');
+  setStatus('写真を探しています...');
+  const own = loadOwn();
   try {
-    const data = await callGas({ action: 'photo' });
-    imageUrl = data.url;
+    if (own.length > 0 && Math.random() < 0.2) {
+      // 約5回に1回、自分の写真を出す
+      imageUrl = own[Math.floor(Math.random() * own.length)];
+      imageIsOwn = true;
+    } else {
+      const data = await callGas({ action: 'photo' });
+      imageUrl = data.url;
+      imageIsOwn = false;
+    }
   } catch (e) {
     setStatus('写真を読み込めませんでした: ' + e.message);
     return;
   }
   $('photo').src = imageUrl;
+  $('credit').innerHTML = imageIsOwn
+    ? '写真：あなたの写真'
+    : '写真：<a href="https://pixabay.com/" target="_blank" rel="noopener">Pixabay</a>（写真の出典）';
   history = [];
   $('log').innerHTML = '';
   $('logBox').hidden = true;
@@ -392,7 +451,7 @@ async function send() {
   addLog('あなた', text);
 
   try {
-    const data = await callGas({ provider: $('provider').value, imageUrl: imageUrl, history: history, targets: targets, core: core });
+    const data = await callGas({ provider: $('provider').value, imageUrl: imageIsOwn ? '' : imageUrl, imageData: imageIsOwn ? imageUrl : '', history: history, targets: targets, core: core });
 
     const r = data.result;
     recordLesson(text, r);
