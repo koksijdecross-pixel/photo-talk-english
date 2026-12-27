@@ -251,7 +251,11 @@ if (SR) {
     $('input').value = text;
   };
   rec.onend = () => { listening = false; $('micBtn').textContent = '話す'; };
-  rec.onerror = (e) => setStatus('音声入力のエラー: ' + e.error);
+  rec.onerror = (e) => {
+    if (e.error === 'aborted') return; // 送信や読み上げで止まったときは、エラーとして出さない
+    if (e.error === 'no-speech') { setStatus('声が聞き取れませんでした。もう一度「話す」を押してください'); return; }
+    setStatus('音声入力のエラー: ' + e.error);
+  };
 } else {
   $('micBtn').disabled = true;
   setStatus('このブラウザは音声入力に対応していません。文字で入力してください。');
