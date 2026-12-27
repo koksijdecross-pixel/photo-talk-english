@@ -49,6 +49,8 @@
   .day.lv3 { background: #ff5c9e; color: #fff; }
   .day.today { outline: 3px solid #4d8dff; }
   #reward { font-weight: bold; color: #ff5c9e; margin-top: 8px; }
+  .credit { font-size: 12px; color: #7a6a8c; margin: 6px 4px 0; }
+  .credit a { color: #4d8dff; }
   #lastStars { font-size: 18px; color: #ffb020; font-weight: bold; }
 </style>
 </head>
@@ -66,6 +68,7 @@
 </div>
 
 <img id="photo" alt="練習用の写真">
+<p class="credit">写真：<a href="https://pixabay.com/" target="_blank" rel="noopener">Pixabay</a>（写真の出典）</p>
 <button id="nextBtn">次の写真</button>
 
 <div class="box green" id="gameBox">
@@ -127,7 +130,7 @@
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbxozJtHfVnpsUhg1qLLx6wIHQcHeaJcFeq8HS-skLm4lI_jIukH6pyumYgdRtgkorr_/exec';
 
 const $ = (id) => document.getElementById(id);
-let imageId = null;   // いま表示している写真の番号
+let imageUrl = null;  // いま表示している写真のアドレス（Pexelsの人の写真）
 let history = [];     // この写真での会話のやり取り
 let photoIds = [];    // 写真の番号の候補
 let lastSpeech = [];  // 最後に読み上げた文
@@ -212,14 +215,15 @@ async function loadPhotoList() {
 }
 
 async function nextPhoto() {
-  setStatus('写真を読み込み中...');
+  setStatus('人の写真を探しています...');
   try {
-    if (photoIds.length === 0) await loadPhotoList();
-    imageId = photoIds.splice(Math.floor(Math.random() * photoIds.length), 1)[0];
+    const data = await callGas({ action: 'photo' });
+    imageUrl = data.url;
   } catch (e) {
-    imageId = String(Math.floor(Math.random() * 80)); // 一覧が取れないときの予備
+    setStatus('写真を読み込めませんでした: ' + e.message);
+    return;
   }
-  $('photo').src = 'https://picsum.photos/id/' + imageId + '/640/480';
+  $('photo').src = imageUrl;
   history = [];
   $('log').innerHTML = '';
   $('logBox').hidden = true;
@@ -373,7 +377,7 @@ function recordLesson(input, r) {
 async function send() {
   const text = $('input').value.trim();
   if (!text) { setStatus('英語を話すか、入力してください'); return; }
-  if (imageId === null) return;
+  if (imageUrl === null) return;
 
   // iPhoneで読み上げを有効にするためのおまじない（ボタンを押した瞬間に一度だけ呼ぶ）
   speechSynthesis.speak(new SpeechSynthesisUtterance(''));
@@ -384,7 +388,7 @@ async function send() {
   addLog('あなた', text);
 
   try {
-    const data = await callGas({ provider: $('provider').value, imageId: imageId, history: history, targets: targets, core: core });
+    const data = await callGas({ provider: $('provider').value, imageUrl: imageUrl, history: history, targets: targets, core: core });
 
     const r = data.result;
     recordLesson(text, r);
