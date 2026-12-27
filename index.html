@@ -38,6 +38,18 @@
   #log p { margin: 6px 0; padding: 6px 10px; border-radius: 12px; background: #fff; }
   #status { font-size: 15px; color: #e0457b; min-height: 1.4em; font-weight: bold; text-align: center; }
   #phraseList p { margin: 6px 0; padding: 6px 8px; background: #fff; border-radius: 10px; }
+  .stat { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .stat div { background: #fff; border-radius: 14px; padding: 6px 10px; font-size: 13px; flex: 1; min-width: 90px; text-align: center; }
+  .stat b { font-size: 20px; color: #ff5c9e; display: block; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 6px; }
+  .wd { text-align: center; font-size: 12px; color: #9b7bff; font-weight: bold; }
+  .day { text-align: center; font-size: 13px; padding: 6px 0; border-radius: 8px; background: #f0f0f0; color: #4a3b5c; }
+  .day.lv1 { background: #ffd6e8; }
+  .day.lv2 { background: #ff8fbf; color: #fff; }
+  .day.lv3 { background: #ff5c9e; color: #fff; }
+  .day.today { outline: 3px solid #4d8dff; }
+  #reward { font-weight: bold; color: #ff5c9e; margin-top: 8px; }
+  #lastStars { font-size: 18px; color: #ffb020; font-weight: bold; }
 </style>
 </head>
 <body>
@@ -55,6 +67,23 @@
 
 <img id="photo" alt="練習用の写真">
 <button id="nextBtn">次の写真</button>
+
+<div class="box green" id="gameBox">
+  <div class="label">がんばりカード</div>
+  <div class="stat">
+    <div>今日<b id="todayCount">0</b>回</div>
+    <div>連続<b id="streak">0</b>日</div>
+    <div>今週<b id="weekCount">0</b>回</div>
+    <div>段位<b id="rank">見習い</b></div>
+    <div>経験値<b id="points">0</b></div>
+  </div>
+  <p id="lastStars"></p>
+  <p id="reward"></p>
+  <div class="label" id="calTitle">今月のカレンダー</div>
+  <div class="cal" id="cal"></div>
+  <div class="label">図鑑（使えた場面）</div>
+  <p id="zukan">まだありません</p>
+</div>
 
 <div class="box purple" id="phraseBox" hidden>
   <div class="label">今日の単語（単語帳から）</div>
@@ -258,6 +287,88 @@ function addLog(who, text) {
   $('logBox').hidden = false;
 }
 
+// ----- がんばりカード（この端末のブラウザに記録。点数はかんたんな目安） -----
+const keyOf = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+function loadProg() {
+  try { return JSON.parse(localStorage.getItem('pte_prog')) || { days: {}, points: 0, scenes: [] }; }
+  catch (e) { return { days: {}, points: 0, scenes: [] }; }
+}
+function saveProg(p) { try { localStorage.setItem('pte_prog', JSON.stringify(p)); } catch (e) {} }
+function rankOf(points) {
+  if (points >= 1000) return '達人';
+  if (points >= 600) return '冒険者';
+  if (points >= 300) return '探検家';
+  if (points >= 100) return '旅人';
+  return '見習い';
+}
+function weekCount(p) {
+  const now = new Date();
+  const dow = (now.getDay() + 6) % 7; // 月曜始まり
+  let c = 0;
+  for (let i = 0; i <= dow; i++) { const x = new Date(now); x.setDate(now.getDate() - i); c += p.days[keyOf(x)] || 0; }
+  return c;
+}
+function streak(p) {
+  // 日曜は休みの日：レッスンがなくても連続記録が切れない
+  const now = new Date();
+  let s = 0;
+  for (let i = 0; i < 400; i++) {
+    const x = new Date(now); x.setDate(now.getDate() - i);
+    if (p.days[keyOf(x)] > 0) { s++; continue; }
+    if (i === 0) continue; // 今日はまだこれから
+    if (x.getDay() === 0) continue;
+    break;
+  }
+  return s;
+}
+function starsOf(input, corrected, used) {
+  const norm = (s) => (s || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+  if (norm(input) === norm(corrected)) return 3; // 直す所がなかった
+  return used ? 2 : 1; // 単語を使えたら2、そうでなければ1
+}
+function renderCal(p) {
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth();
+  const n = new Date(y, m + 1, 0).getDate();
+  const first = new Date(y, m, 1).getDay();
+  let h = '';
+  ['日', '月', '火', '水', '木', '金', '土'].forEach((w) => { h += '<div class="wd">' + w + '</div>'; });
+  for (let i = 0; i < first; i++) h += '<div></div>';
+  for (let day = 1; day <= n; day++) {
+    const c = p.days[keyOf(new Date(y, m, day))] || 0;
+    const lv = c === 0 ? 0 : c <= 2 ? 1 : c <= 4 ? 2 : 3;
+    h += '<div class="day lv' + lv + (day === now.getDate() ? ' today' : '') + '">' + day + '</div>';
+  }
+  $('cal').innerHTML = h;
+  $('calTitle').textContent = (m + 1) + '月のカレンダー（色が濃いほど練習した日）';
+}
+function renderGame() {
+  const p = loadProg();
+  const w = weekCount(p);
+  $('todayCount').textContent = p.days[keyOf(new Date())] || 0;
+  $('streak').textContent = streak(p);
+  $('weekCount').textContent = w;
+  $('rank').textContent = rankOf(p.points);
+  $('points').textContent = p.points;
+  $('reward').textContent = w >= 5 ? '🍭 ごほうび解放！コンビニの定番スイーツを買ってもいい（仮）' : 'あと' + (5 - w) + '回で、ごほうびが解放されます';
+  $('zukan').textContent = p.scenes.length ? p.scenes.join('、') : 'まだありません';
+  renderCal(p);
+}
+function recordLesson(input, r) {
+  const stars = starsOf(input, r.corrected, r.used);
+  const p = loadProg();
+  const k = keyOf(new Date());
+  p.days[k] = (p.days[k] || 0) + 1;
+  p.points += stars * 10;
+  if (r.used) {
+    const sc = r.scene || '写真';
+    if (p.scenes.indexOf(sc) < 0) p.scenes.push(sc);
+  }
+  saveProg(p);
+  $('lastStars').textContent = 'さっきのレッスン： ' + '★'.repeat(stars) + '☆'.repeat(3 - stars);
+  renderGame();
+}
+
 // ----- 送信してAIの返事を受け取る -----
 async function send() {
   const text = $('input').value.trim();
@@ -276,6 +387,7 @@ async function send() {
     const data = await callGas({ provider: $('provider').value, imageId: imageId, history: history, targets: targets, core: core });
 
     const r = data.result;
+    recordLesson(text, r);
     $('corrected').textContent = r.corrected;
     $('good').textContent = r.good;
     $('advice').textContent = r.advice;
@@ -306,6 +418,7 @@ $('sendBtn').onclick = send;
 
 // 開いたときは写真を読み込まない（通信を節約するため、「次の写真」を押したときだけ読み込む）
 setStatus('「次の写真」を押すと写真が出ます');
+renderGame();
 </script>
 </body>
 </html>
