@@ -51,7 +51,7 @@
   #reward { font-weight: bold; color: #ff5c9e; margin-top: 8px; }
   .credit { font-size: 12px; color: #7a6a8c; margin: 6px 4px 0; }
   .credit a { color: #4d8dff; }
-  .own { margin-top: 4px; }
+  .photo-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 0; }
   #addOwnBtn { background: #ffe066; color: #5a3d00; box-shadow: 0 3px 0 #e0b800; }
   #ownCount { font-size: 13px; color: #7a6a8c; margin: 4px 4px 0; }
   #lastStars { font-size: 18px; color: #ffb020; font-weight: bold; }
@@ -68,15 +68,7 @@
   </select>
   合言葉：<input id="pass" type="password" size="10">
   <label><input id="lessonOn" type="checkbox"> コアイメージ・レッスン</label>
-</div>
-
-<img id="photo" alt="練習用の写真">
-<p class="credit" id="credit">写真：<a href="https://pixabay.com/" target="_blank" rel="noopener">Pixabay</a>（写真の出典）</p>
-<button id="nextBtn">次の写真</button>
-<div class="own">
-  <button id="addOwnBtn">＋ 自分の写真を追加</button>
-  <p id="ownCount"></p>
-  <input type="file" id="ownFile" accept="image/*" multiple hidden>
+  <label><input id="ownOnly" type="checkbox"> 自分の写真だけ</label>
 </div>
 
 <div class="box purple" id="phraseBox" hidden>
@@ -91,6 +83,15 @@
   <div class="label">あなたが使えた場面</div>
   <p id="scenesDone">まだありません。まずは写真について、この単語を使って話してみましょう</p>
 </div>
+
+<img id="photo" alt="練習用の写真">
+<p class="credit" id="credit">写真：<a href="https://pixabay.com/" target="_blank" rel="noopener">Pixabay</a>（写真の出典）</p>
+<div class="photo-buttons">
+  <button id="nextBtn">次の写真</button>
+  <button id="addOwnBtn">＋ 自分の写真を追加</button>
+</div>
+<p id="ownCount"></p>
+<input type="file" id="ownFile" accept="image/*" multiple hidden>
 
 <div class="box blue">
   <div class="label">写真について英語で話してください（文字で打ってもOK）</div>
@@ -161,6 +162,10 @@ $('lessonOn').onchange = () => {
   saveSetting('lessonOn', $('lessonOn').checked ? '1' : '0');
   loadPhrases();
 };
+
+// 「自分の写真だけ」（人に見せるとき用）の設定を覚える
+$('ownOnly').checked = loadSetting('ownOnly') === '1';
+$('ownOnly').onchange = () => saveSetting('ownOnly', $('ownOnly').checked ? '1' : '0');
 
 // ----- 裏方（GAS）に依頼を送る -----
 async function callGas(data) {
@@ -266,7 +271,7 @@ async function nextPhoto() {
   setStatus('写真を探しています...');
   const own = loadOwn();
   try {
-    if (own.length > 0 && Math.random() < 0.2) {
+    if (own.length > 0 && ($('ownOnly').checked || Math.random() < 0.2)) {
       // 約5回に1回、自分の写真を出す
       imageUrl = own[Math.floor(Math.random() * own.length)];
       imageIsOwn = true;
