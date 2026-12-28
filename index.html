@@ -79,23 +79,6 @@
   <input type="file" id="ownFile" accept="image/*" multiple hidden>
 </div>
 
-<div class="box green" id="gameBox">
-  <div class="label">がんばりカード</div>
-  <div class="stat">
-    <div>今日<b id="todayCount">0</b>回</div>
-    <div>連続<b id="streak">0</b>日</div>
-    <div>今週<b id="weekCount">0</b>回</div>
-    <div>段位<b id="rank">見習い</b></div>
-    <div>経験値<b id="points">0</b></div>
-  </div>
-  <p id="lastStars"></p>
-  <p id="reward"></p>
-  <div class="label" id="calTitle">今月のカレンダー</div>
-  <div class="cal" id="cal"></div>
-  <div class="label">図鑑（使えた場面）</div>
-  <p id="zukan">まだありません</p>
-</div>
-
 <div class="box purple" id="phraseBox" hidden>
   <div class="label">今日の単語（単語帳から）</div>
   <p id="coreWord"></p>
@@ -133,13 +116,30 @@
   <div id="log"></div>
 </div>
 
+<div class="box green" id="gameBox">
+  <div class="label">がんばりカード</div>
+  <div class="stat">
+    <div>今日<b id="todayCount">0</b>回</div>
+    <div>連続<b id="streak">0</b>日</div>
+    <div>今週<b id="weekCount">0</b>回</div>
+    <div>段位<b id="rank">見習い</b></div>
+    <div>経験値<b id="points">0</b></div>
+  </div>
+  <p id="lastStars"></p>
+  <p id="reward"></p>
+  <div class="label" id="calTitle">今月のカレンダー</div>
+  <div class="cal" id="cal"></div>
+  <div class="label">図鑑（使えた場面）</div>
+  <p id="zukan">まだありません</p>
+</div>
+
 <script>
 // ===== ここに手順2でメモしたGASのURL（最後が /exec）を貼る =====
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbxozJtHfVnpsUhg1qLLx6wIHQcHeaJcFeq8HS-skLm4lI_jIukH6pyumYgdRtgkorr_/exec';
 
 const $ = (id) => document.getElementById(id);
 let imageUrl = null;
-let imageIsOwn = false; // いまの写真が自分の写真かどうか  // いま表示している写真のアドレス（Pexelsの人の写真）
+let imageIsOwn = false; // いまの写真が自分の写真かどうか
 let history = [];     // この写真での会話のやり取り
 let photoIds = [];    // 写真の番号の候補
 let lastSpeech = [];  // 最後に読み上げた文
