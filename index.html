@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Photo Talk English</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#ff9ecb">
 <style>
   [hidden] { display: none !important; }
   body { font-family: "Zen Maru Gothic", "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", sans-serif; max-width: 640px; margin: 0 auto; padding: 12px 12px 40px; color: #4a3b5c; background: linear-gradient(160deg, #ffe3f1 0%, #e3f4ff 50%, #fff6d9 100%) fixed; min-height: 100vh; }
@@ -90,7 +94,7 @@
 <div class="photo-buttons">
   <button id="nextBtn">次の写真</button>
   <button id="addOwnBtn">＋ 自分の写真を追加</button>
-  <button id="pinBtn" title="固定する"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align: middle"><path d="M12 2a6 6 0 0 0-6 6c0 4.5 6 13 6 13s6-8.5 6-13a6 6 0 0 0-6-6zm0 8.2a2.2 2.2 0 1 1 0-4.4 2.2 2.2 0 0 1 0 4.4z"/></svg></button>
+  <button id="pinBtn" title="固定する"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align: middle"><path d="M12 2a6 6 0 0 0-6 6c0 4.5 6 13 6 13s6-8.5 6-13a6 6 0 0 0-6-6zm0 8.2a2.2 2.2 0 1 1 0-4.4 2.2 2.2 0 0 1 0 4.4z"/></svg></button>
 </div>
 <p id="ownCount"></p>
 <input type="file" id="ownFile" accept="image/*" multiple hidden>
@@ -166,7 +170,7 @@ $('lessonOn').onchange = () => {
 };
 
 // 「自分の写真だけ」（人に見せるとき用）の設定を覚える
-$('ownOnly').checked = loadSetting('ownOnly') === '1';
+$('ownOnly').checked = loadSetting('ownOnly') !== '0'; // 初めはオン（用意した写真が出る）
 $('ownOnly').onchange = () => saveSetting('ownOnly', $('ownOnly').checked ? '1' : '0');
 
 // ----- 裏方（GAS）に依頼を送る -----
@@ -297,9 +301,9 @@ async function loadPhotoList() {
   photoIds = list.map((p) => p.id);
 }
 
-async function nextPhoto() {
+async function nextPhoto(openPinned) {
   const pin = loadPin();
-  if (pin) {
+  if (pin && openPinned === true) {
     // 固定中：同じ写真と単語を出す（写真を取りに行かない）
     imageUrl = pin.imageUrl;
     imageIsOwn = !!pin.isOwn;
@@ -319,6 +323,10 @@ async function nextPhoto() {
     setStatus('固定中：同じ写真と単語です');
     updatePinBtn();
     return;
+  }
+  if (pin) { // 次の写真を押したら、固定は外れる
+    try { localStorage.removeItem(PIN_KEY); } catch (e) {}
+    updatePinBtn();
   }
   setStatus('写真を探しています...');
   const own = loadOwn();
@@ -544,7 +552,7 @@ $('sendBtn').onclick = send;
 setStatus('「次の写真」を押すと写真が出ます');
 renderGame();
 updatePinBtn();
-if (loadPin()) nextPhoto(); // 固定中なら、開いたときに同じ写真と単語を出す
+if (loadPin()) nextPhoto(true); // 固定中なら、開いたときに同じ写真と単語を出す
 </script>
 </body>
 </html>
