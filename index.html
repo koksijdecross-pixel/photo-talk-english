@@ -53,6 +53,7 @@
   .credit a { color: #4d8dff; }
   .photo-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 0; }
   #addOwnBtn { background: #ffe066; color: #5a3d00; box-shadow: 0 3px 0 #e0b800; }
+  #pinBtn { background: #ff8fbf; color: #fff; box-shadow: 0 3px 0 #d96fa0; }
   #ownCount { font-size: 13px; color: #7a6a8c; margin: 4px 4px 0; }
   #lastStars { font-size: 18px; color: #ffb020; font-weight: bold; }
 </style>
@@ -89,6 +90,7 @@
 <div class="photo-buttons">
   <button id="nextBtn">次の写真</button>
   <button id="addOwnBtn">＋ 自分の写真を追加</button>
+  <button id="pinBtn" title="固定する"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align: middle"><path d="M12 2a6 6 0 0 0-6 6c0 4.5 6 13 6 13s6-8.5 6-13a6 6 0 0 0-6-6zm0 8.2a2.2 2.2 0 1 1 0-4.4 2.2 2.2 0 0 1 0 4.4z"/></svg></button>
 </div>
 <p id="ownCount"></p>
 <input type="file" id="ownFile" accept="image/*" multiple hidden>
@@ -201,7 +203,35 @@ function showLesson() {
     : 'まだありません。まずは写真について、この単語を使って話してみましょう';
 }
 
+// ----- 写真と単語の固定（人に紹介するとき、同じ組を出し続ける） -----
+const PIN_KEY = 'pte_pin';
+function loadPin() { try { return JSON.parse(localStorage.getItem(PIN_KEY)); } catch (e) { return null; } }
+function updatePinBtn() {
+  const pinned = !!loadPin();
+  $('pinBtn').title = pinned ? '固定中（押すと解除）' : '固定する';
+  $('pinBtn').style.background = pinned ? '#e0457b' : '#ff8fbf';
+}
+$('pinBtn').onclick = () => {
+  if (loadPin()) {
+    try { localStorage.removeItem(PIN_KEY); } catch (e) {}
+    setStatus('固定を解除しました');
+  } else {
+    if (!imageUrl) { setStatus('先に写真を出してください'); return; }
+    const pin = { imageUrl: imageUrl, isOwn: imageIsOwn, targets: targets, core: core };
+    try { localStorage.setItem(PIN_KEY, JSON.stringify(pin)); setStatus('この写真と単語を固定しました'); }
+    catch (e) { setStatus('固定できませんでした'); }
+  }
+  updatePinBtn();
+};
+
 async function loadPhrases() {
+  const pin = loadPin();
+  if (pin && $('lessonOn').checked && pin.targets && pin.targets.length) {
+    targets = pin.targets;
+    core = pin.core || null;
+    showLesson();
+    return;
+  }
   targets = [];
   core = null;
   scenesDone = [];
@@ -268,6 +298,28 @@ async function loadPhotoList() {
 }
 
 async function nextPhoto() {
+  const pin = loadPin();
+  if (pin) {
+    // 固定中：同じ写真と単語を出す（写真を取りに行かない）
+    imageUrl = pin.imageUrl;
+    imageIsOwn = !!pin.isOwn;
+    $('photo').src = imageUrl;
+    $('credit').innerHTML = imageIsOwn
+      ? '写真：あなたの写真'
+      : '写真：<a href="https://pixabay.com/" target="_blank" rel="noopener">Pixabay</a>（写真の出典）';
+    history = [];
+    $('log').innerHTML = '';
+    $('logBox').hidden = true;
+    $('resultBox').hidden = true;
+    $('input').value = '';
+    speechSynthesis.cancel();
+    targets = $('lessonOn').checked ? (pin.targets || []) : [];
+    core = $('lessonOn').checked ? (pin.core || null) : null;
+    showLesson();
+    setStatus('固定中：同じ写真と単語です');
+    updatePinBtn();
+    return;
+  }
   setStatus('写真を探しています...');
   const own = loadOwn();
   try {
@@ -491,6 +543,8 @@ $('sendBtn').onclick = send;
 // 開いたときは写真を読み込まない（通信を節約するため、「次の写真」を押したときだけ読み込む）
 setStatus('「次の写真」を押すと写真が出ます');
 renderGame();
+updatePinBtn();
+if (loadPin()) nextPhoto(); // 固定中なら、開いたときに同じ写真と単語を出す
 </script>
 </body>
 </html>
