@@ -241,9 +241,11 @@ async function loadPhrases() {
   scenesDone = [];
   showLesson();
   if (!$('lessonOn').checked) return;
-  setStatus('単語帳から単語を選んで、コアイメージを作っています...');
+  setStatus('写真に合う単語を選んで、コアイメージを作っています...');
   try {
-    const data = await callGas({ action: 'phrases', provider: $('provider').value });
+    // いま出している写真を一緒に送って、その写真に合う単語を選んでもらう
+    const photoParams = imageUrl ? (imageIsOwn ? { imageData: imageUrl } : { imageUrl: imageUrl }) : {};
+    const data = await callGas(Object.assign({ action: 'phrases', provider: $('provider').value }, photoParams));
     targets = data.phrases;
     core = data.core;
     showLesson();
