@@ -106,6 +106,11 @@
   <button id="sendBtn">送信</button>
 </div>
 
+<div class="box green" id="logBox" hidden>
+  <div class="label">この写真での会話</div>
+  <div id="log"></div>
+</div>
+
 <p id="status"></p>
 
 <div class="box yellow" id="resultBox" hidden>
@@ -116,11 +121,6 @@
   <div class="label">AIからの返事</div><p id="reply"></p>
   <div id="hintArea" hidden><div class="label">コアイメージから見ると</div><p id="phraseHint"></p></div>
   <button id="speakBtn">もう一度聞く</button>
-</div>
-
-<div class="box green" id="logBox" hidden>
-  <div class="label">この写真での会話</div>
-  <div id="log"></div>
 </div>
 
 <div class="box green" id="gameBox">
@@ -489,7 +489,9 @@ function renderGame() {
   renderCal(p);
 }
 function recordLesson(input, r) {
-  const stars = starsOf(input, r.corrected, r.used);
+  // 通じ方の5段階（AIの判定）。判定がないときは、前の3段階の目安を使う
+  const lvl = Number(r.level);
+  const stars = (lvl >= 1 && lvl <= 5) ? lvl : starsOf(input, r.corrected, r.used);
   const p = loadProg();
   const k = keyOf(new Date());
   p.days[k] = (p.days[k] || 0) + 1;
@@ -499,7 +501,9 @@ function recordLesson(input, r) {
     if (p.scenes.indexOf(sc) < 0) p.scenes.push(sc);
   }
   saveProg(p);
-  $('lastStars').textContent = 'さっきのレッスン： ' + '★'.repeat(stars) + '☆'.repeat(3 - stars);
+  const labels = ['', '全然通じない', '聞き取ろうとしている人にも通じにくい', '優しくない人には通じにくい', '聞き取ろうとしてくれる人には通じる', '全然通じる'];
+  const label = (lvl >= 1 && lvl <= 5) ? labels[lvl] : '';
+  $('lastStars').textContent = 'さっきのレッスン： ' + '★'.repeat(stars) + '☆'.repeat(5 - stars) + (label ? '（' + label + '）' : '');
   renderGame();
 }
 
