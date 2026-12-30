@@ -23,6 +23,10 @@
   #sendBtn { background: #4d8dff; color: #fff; box-shadow: 0 3px 0 #2f6cd6; }
   #exampleBtn { background: #b79cff; color: #fff; box-shadow: 0 3px 0 #8f6fe0; }
   #speakBtn { background: #ffb020; color: #fff; box-shadow: 0 3px 0 #d98e00; }
+  #askBtn { background: #9b7bff; color: #fff; box-shadow: 0 3px 0 #7d5fe0; }
+  .ask-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ask-row #askBtn { margin: 8px 0 0; flex: none; }
+  .ask-row #askAnswer { margin: 8px 0 0; flex: 1; min-width: 160px; }
   button:disabled { opacity: 0.5; }
   textarea { width: 100%; height: 70px; font-size: 16px; box-sizing: border-box; margin-top: 4px; border: 2px dashed #9fd8ff; border-radius: 14px; padding: 8px; background: #f7fcff; }
   .box { border-radius: 20px; padding: 12px 14px; margin-top: 12px; background: #fff; border: 3px solid #fff; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.05); }
@@ -119,6 +123,12 @@
   <div class="label">アドバイス</div><p id="advice"></p>
   <div class="label">もっと自然な言い方</div><p id="better"></p>
   <div id="hintArea" hidden><div class="label">コアイメージから見ると</div><p id="phraseHint"></p></div>
+  <div class="label">AIに質問する</div>
+  <textarea id="questionInput" placeholder="例: なぜ is ではなく has なの？"></textarea>
+  <div class="ask-row">
+    <button id="askBtn">質問する</button>
+    <div id="askAnswer"></div>
+  </div>
   <button id="speakBtn">もう一度聞く</button>
 </div>
 
@@ -149,6 +159,8 @@ let lastSpeech = [];  // 最後に読み上げた文
 let targets = [];     // 今日の単語（コアイメージ・レッスンのとき）
 let core = null;      // 単語のコアイメージと例文
 let scenesDone = [];  // 単語を使えた場面
+let lastResult = null; // 直前の結果（質問するときに使う）
+let askHistory = [];   // 質問と答えのやり取り（会話として覚える）
 
 function setStatus(text) { $('status').textContent = text; }
 
@@ -316,6 +328,7 @@ async function nextPhoto(openPinned) {
       ? '写真：あなたの写真'
       : '写真：<a href="https://pixabay.com/" target="_blank" rel="noopener">Pixabay</a>（写真の出典）';
     history = [];
+    askHistory = []; lastResult = null; $('askAnswer').innerHTML = '';
     $('log').innerHTML = '';
     $('logBox').hidden = true;
     $('resultBox').hidden = true;
@@ -353,6 +366,7 @@ async function nextPhoto(openPinned) {
     ? '写真：あなたの写真'
     : '写真：<a href="https://pixabay.com/" target="_blank" rel="noopener">Pixabay</a>（写真の出典）';
   history = [];
+  askHistory = []; lastResult = null; $('askAnswer').innerHTML = '';
   $('log').innerHTML = '';
   $('logBox').hidden = true;
   $('resultBox').hidden = true;
@@ -518,6 +532,9 @@ async function send() {
     $('good').textContent = r.good;
     $('advice').textContent = r.advice;
     $('better').textContent = r.better;
+    lastResult = { text: text, corrected: r.corrected, advice: r.advice };
+    askHistory = [];
+    $('askAnswer').innerHTML = '';
     $('phraseHint').textContent = r.phrase_hint;
     $('hintArea').hidden = !r.phrase_hint;
     $('resultBox').hidden = false;
@@ -539,6 +556,39 @@ async function send() {
   }
 }
 $('sendBtn').onclick = send;
+
+// ----- AIに質問する（直前の結果について） -----
+$('askBtn').onclick = async () => {
+  const q = $('questionInput').value.trim();
+  if (!q) { setStatus('質問を書いてから押してください'); return; }
+  if (!lastResult) return;
+  $('askBtn').disabled = true;
+  // 会話として画面に出す（あなた → AI の順）
+  const addLine = (who, text) => {
+    const p = document.createElement('p');
+    p.textContent = who + ': ' + text;
+    $('askAnswer').appendChild(p);
+    return p;
+  };
+  addLine('You', q);
+  $('questionInput').value = '';
+  askHistory.push({ role: 'user', text: q });
+  const wait = addLine('AI', '...');
+  try {
+    const data = await callGas({
+      action: 'ask', provider: $('provider').value,
+      history: askHistory.slice(-8),
+      text: lastResult.text, corrected: lastResult.corrected, advice: lastResult.advice
+    });
+    askHistory.push({ role: 'assistant', text: data.answer });
+    wait.textContent = 'AI: ' + data.answer;
+  } catch (e) {
+    askHistory.pop();
+    wait.textContent = 'Error: ' + e.message;
+  } finally {
+    $('askBtn').disabled = false;
+  }
+};
 
 // 開いたときは写真を読み込まない（通信を節約するため、「次の写真」を押したときだけ読み込む）
 setStatus('「次の写真」を押すと写真が出ます');
