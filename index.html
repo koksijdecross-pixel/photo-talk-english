@@ -52,7 +52,6 @@
   .day.lv2 { background: #ff8fbf; color: #fff; }
   .day.lv3 { background: #ff5c9e; color: #fff; }
   .day.today { outline: 3px solid #4d8dff; }
-  #reward { font-weight: bold; color: #ff5c9e; margin-top: 8px; }
   .credit { font-size: 12px; color: #7a6a8c; margin: 6px 4px 0; }
   .credit a { color: #4d8dff; }
   .photo-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 0; }
@@ -77,8 +76,9 @@
 </div>
 
 <div class="box purple" id="phraseBox" hidden>
-  <div class="label">今日の単語（単語帳から）</div>
+  <div class="label">今回の単語（単語帳から）</div>
   <p id="coreWord"></p>
+  <button id="wordSpeakBtn">単語を読む</button>
   <div class="label">コアイメージ</div>
   <p id="coreImage" class="red"></p>
   <p id="corePicture"></p>
@@ -118,7 +118,6 @@
   <div class="label">よかった点</div><p id="good"></p>
   <div class="label">アドバイス</div><p id="advice"></p>
   <div class="label">もっと自然な言い方</div><p id="better"></p>
-  <div class="label">AIからの返事</div><p id="reply"></p>
   <div id="hintArea" hidden><div class="label">コアイメージから見ると</div><p id="phraseHint"></p></div>
   <button id="speakBtn">もう一度聞く</button>
 </div>
@@ -129,11 +128,8 @@
     <div>今日<b id="todayCount">0</b>回</div>
     <div>連続<b id="streak">0</b>日</div>
     <div>今週<b id="weekCount">0</b>回</div>
-    <div>段位<b id="rank">見習い</b></div>
-    <div>経験値<b id="points">0</b></div>
   </div>
   <p id="lastStars"></p>
-  <p id="reward"></p>
   <div class="label" id="calTitle">今月のカレンダー</div>
   <div class="cal" id="cal"></div>
   <div class="label">図鑑（使えた場面）</div>
@@ -255,6 +251,12 @@ async function loadPhrases() {
   }
 }
 $('exampleBtn').onclick = () => speak(((core && core.examples) || []).map((x) => x.en));
+// 単語を読み上げる（表・裏のうち、英語のほうを読む）
+$('wordSpeakBtn').onclick = () => {
+  const t = targets[0];
+  if (!t) return;
+  speak([/[a-zA-Z]/.test(t.front) ? t.front : t.back]);
+};
 
 // ----- 自分の写真（この端末にだけ保存。練習のとき、たまに出てくる） -----
 const OWN_KEY = 'pte_own';
@@ -366,6 +368,7 @@ $('nextBtn').onclick = nextPhoto;
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
 let listening = false;
+let micBase = '';        // 話し始める前に入力欄にあった文章（消さずに、後ろへつなげる）
 if (SR) {
   rec = new SR();
   rec.lang = 'en-US';
@@ -374,7 +377,7 @@ if (SR) {
   rec.onresult = (e) => {
     let text = '';
     for (const r of e.results) text += r[0].transcript;
-    $('input').value = text;
+    $('input').value = [micBase, text.trim()].filter((s) => s).join(' ');
   };
   rec.onend = () => { listening = false; $('micBtn').textContent = '話す'; };
   rec.onerror = (e) => {
@@ -390,7 +393,7 @@ $('micBtn').onclick = () => {
   if (!rec) return;
   if (listening) { rec.stop(); return; }
   speechSynthesis.cancel();
-  $('input').value = '';
+  micBase = $('input').value.trim(); // 今の文章は消さず、続けて話す
   setStatus('');
   rec.start();
   listening = true;
@@ -428,13 +431,6 @@ function loadProg() {
   catch (e) { return { days: {}, points: 0, scenes: [] }; }
 }
 function saveProg(p) { try { localStorage.setItem('pte_prog', JSON.stringify(p)); } catch (e) {} }
-function rankOf(points) {
-  if (points >= 1000) return '達人';
-  if (points >= 600) return '冒険者';
-  if (points >= 300) return '探検家';
-  if (points >= 100) return '旅人';
-  return '見習い';
-}
 function weekCount(p) {
   const now = new Date();
   const dow = (now.getDay() + 6) % 7; // 月曜始まり
@@ -454,11 +450,6 @@ function streak(p) {
     break;
   }
   return s;
-}
-function starsOf(input, corrected, used) {
-  const norm = (s) => (s || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
-  if (norm(input) === norm(corrected)) return 3; // 直す所がなかった
-  return used ? 2 : 1; // 単語を使えたら2、そうでなければ1
 }
 function renderCal(p) {
   const now = new Date();
@@ -482,28 +473,25 @@ function renderGame() {
   $('todayCount').textContent = p.days[keyOf(new Date())] || 0;
   $('streak').textContent = streak(p);
   $('weekCount').textContent = w;
-  $('rank').textContent = rankOf(p.points);
-  $('points').textContent = p.points;
-  $('reward').textContent = w >= 5 ? '🍭 ごほうび解放！コンビニの定番スイーツを買ってもいい（仮）' : 'あと' + (5 - w) + '回で、ごほうびが解放されます';
   $('zukan').textContent = p.scenes.length ? p.scenes.join('、') : 'まだありません';
   renderCal(p);
 }
 function recordLesson(input, r) {
-  // 通じ方の5段階（AIの判定）。判定がないときは、前の3段階の目安を使う
-  const lvl = Number(r.level);
-  const stars = (lvl >= 1 && lvl <= 5) ? lvl : starsOf(input, r.corrected, r.used);
+  // 10点満点（AIが「ネイティブに通じやすさ」で判定）
+  const sc = Number(r.score);
+  const score = (sc >= 1 && sc <= 10) ? sc : 0;
   const p = loadProg();
   const k = keyOf(new Date());
   p.days[k] = (p.days[k] || 0) + 1;
-  p.points += stars * 10;
+  p.points += score;
   if (r.used) {
     const sc = r.scene || '写真';
     if (p.scenes.indexOf(sc) < 0) p.scenes.push(sc);
   }
   saveProg(p);
-  const labels = ['', '全然通じない', '聞き取ろうとしている人にも通じにくい', '優しくない人には通じにくい', '聞き取ろうとしてくれる人には通じる', '全然通じる'];
-  const label = (lvl >= 1 && lvl <= 5) ? labels[lvl] : '';
-  $('lastStars').textContent = 'さっきのレッスン： ' + '★'.repeat(stars) + '☆'.repeat(5 - stars) + (label ? '（' + label + '）' : '');
+  $('lastStars').textContent = score
+    ? 'さっきのレッスン： ' + score + '点（10点満点・ネイティブに通じやすさ）'
+    : 'さっきのレッスン： 採点できませんでした';
   renderGame();
 }
 
@@ -530,7 +518,6 @@ async function send() {
     $('good').textContent = r.good;
     $('advice').textContent = r.advice;
     $('better').textContent = r.better;
-    $('reply').textContent = r.reply;
     $('phraseHint').textContent = r.phrase_hint;
     $('hintArea').hidden = !r.phrase_hint;
     $('resultBox').hidden = false;
@@ -541,10 +528,9 @@ async function send() {
     }
 
     history.push({ role: 'assistant', text: r.reply });
-    addLog('AI', r.reply);
     $('input').value = '';
     setStatus('');
-    speak([r.corrected, r.reply]);
+    speak([r.better]); // もっと自然な言い方を読み上げる
   } catch (e) {
     history.pop();
     setStatus('エラー: ' + e.message);
