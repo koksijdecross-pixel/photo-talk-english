@@ -26,7 +26,10 @@
   #askBtn { background: #9b7bff; color: #fff; box-shadow: 0 3px 0 #7d5fe0; }
   .ask-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .ask-row #askBtn { margin: 8px 0 0; flex: none; }
-  .ask-row #askAnswer { margin: 8px 0 0; flex: 1; min-width: 160px; }
+  .ask-row #askAnswer { margin: 8px 0 0; flex: 1; min-width: 160px; max-height: 40vh; overflow-y: auto; }
+  .ask-buttons { display: flex; flex-direction: column; flex: none; }
+  #questionInput { height: 70px; min-height: 70px; flex: none; }
+  #askMicBtn { background: #3cc6a5; color: #fff; box-shadow: 0 3px 0 #22a185; }
   button:disabled { opacity: 0.5; }
   textarea { width: 100%; height: 70px; font-size: 16px; box-sizing: border-box; margin-top: 4px; border: 2px dashed #9fd8ff; border-radius: 14px; padding: 8px; background: #f7fcff; }
   .box { border-radius: 20px; padding: 12px 14px; margin-top: 12px; background: #fff; border: 3px solid #fff; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.05); }
@@ -126,7 +129,10 @@
   <div class="label">AIに質問する</div>
   <textarea id="questionInput" placeholder="例: なぜ is ではなく has なの？"></textarea>
   <div class="ask-row">
-    <button id="askBtn">質問する</button>
+    <div class="ask-buttons">
+      <button id="askMicBtn" class="main">話す</button>
+      <button id="askBtn">送信</button>
+    </div>
     <div id="askAnswer"></div>
   </div>
   <button id="speakBtn">もう一度聞く</button>
@@ -161,6 +167,7 @@ let core = null;      // 単語のコアイメージと例文
 let scenesDone = [];  // 単語を使えた場面
 let lastResult = null; // 直前の結果（質問するときに使う）
 let askHistory = [];   // 質問と答えのやり取り（会話として覚える）
+let lastR = null;      // 直前の採点の全部（開き直したときに同じ画面へ戻すため）
 
 function setStatus(text) { $('status').textContent = text; }
 
@@ -328,7 +335,7 @@ async function nextPhoto(openPinned) {
       ? '写真：あなたの写真'
       : '写真：<a href="https://pixabay.com/" target="_blank" rel="noopener">Pixabay</a>（写真の出典）';
     history = [];
-    askHistory = []; lastResult = null; $('askAnswer').innerHTML = '';
+    askHistory = []; lastResult = null; lastR = null; $('askAnswer').innerHTML = '';
     $('log').innerHTML = '';
     $('logBox').hidden = true;
     $('resultBox').hidden = true;
@@ -339,6 +346,7 @@ async function nextPhoto(openPinned) {
     showLesson();
     setStatus('固定中：同じ写真と単語です');
     updatePinBtn();
+    saveSession();
     return;
   }
   if (pin) { // 次の写真を押したら、固定は外れる
@@ -366,14 +374,14 @@ async function nextPhoto(openPinned) {
     ? '写真：あなたの写真'
     : '写真：<a href="https://pixabay.com/" target="_blank" rel="noopener">Pixabay</a>（写真の出典）';
   history = [];
-  askHistory = []; lastResult = null; $('askAnswer').innerHTML = '';
+  askHistory = []; lastResult = null; lastR = null; $('askAnswer').innerHTML = '';
   $('log').innerHTML = '';
   $('logBox').hidden = true;
   $('resultBox').hidden = true;
   $('input').value = '';
   speechSynthesis.cancel();
   setStatus('');
-  loadPhrases();
+  loadPhrases().then(saveSession);
 }
 $('photo').onerror = () => setStatus('写真が表示されないときは「次の写真」を押してください');
 $('nextBtn').onclick = nextPhoto;
@@ -383,6 +391,8 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
 let listening = false;
 let micBase = '';        // 話し始める前に入力欄にあった文章（消さずに、後ろへつなげる）
+let micTarget = 'input'; // 声を書き込む欄（上の欄か、質問の欄）
+let micBtnEl = null;     // 押した「話す」ボタン
 if (SR) {
   rec = new SR();
   rec.lang = 'en-US';
@@ -391,9 +401,13 @@ if (SR) {
   rec.onresult = (e) => {
     let text = '';
     for (const r of e.results) text += r[0].transcript;
-    $('input').value = [micBase, text.trim()].filter((s) => s).join(' ');
+    $(micTarget).value = [micBase, text.trim()].filter((s) => s).join(' ');
   };
-  rec.onend = () => { listening = false; $('micBtn').textContent = '話す'; };
+  rec.onend = () => {
+    listening = false;
+    if (micBtnEl) micBtnEl.textContent = '話す';
+    micBtnEl = null;
+  };
   rec.onerror = (e) => {
     if (e.error === 'aborted') return; // 送信や読み上げで止まったときは、エラーとして出さない
     if (e.error === 'no-speech') { setStatus('声が聞き取れませんでした。もう一度「話す」を押してください'); return; }
@@ -403,16 +417,21 @@ if (SR) {
   $('micBtn').disabled = true;
   setStatus('このブラウザは音声入力に対応していません。文字で入力してください。');
 }
-$('micBtn').onclick = () => {
+// 「話す」「止める」を、上の欄と質問の欄で共通に使う
+function toggleMic(btn, target) {
   if (!rec) return;
   if (listening) { rec.stop(); return; }
   speechSynthesis.cancel();
-  micBase = $('input').value.trim(); // 今の文章は消さず、続けて話す
+  micTarget = target;
+  micBtnEl = btn;
+  micBase = $(target).value.trim(); // 今の文章は消さず、続けて話す
   setStatus('');
   rec.start();
   listening = true;
-  $('micBtn').textContent = '止める';
-};
+  btn.textContent = '止める';
+}
+$('micBtn').onclick = () => toggleMic($('micBtn'), 'input');
+$('askMicBtn').onclick = () => toggleMic($('askMicBtn'), 'questionInput');
 
 // ----- 文字を声にする（読み上げ） -----
 function speak(texts) {
@@ -509,6 +528,18 @@ function recordLesson(input, r) {
   renderGame();
 }
 
+// 採点の結果を画面に出す（開き直したときも同じ内容に戻せるように、覚えておく）
+function renderResult(r) {
+  lastR = r;
+  $('corrected').textContent = r.corrected;
+  $('good').textContent = r.good;
+  $('advice').textContent = r.advice;
+  $('better').textContent = r.better;
+  $('phraseHint').textContent = r.phrase_hint;
+  $('hintArea').hidden = !r.phrase_hint;
+  $('resultBox').hidden = false;
+}
+
 // ----- 送信してAIの返事を受け取る -----
 async function send() {
   const text = $('input').value.trim();
@@ -528,16 +559,10 @@ async function send() {
 
     const r = data.result;
     recordLesson(text, r);
-    $('corrected').textContent = r.corrected;
-    $('good').textContent = r.good;
-    $('advice').textContent = r.advice;
-    $('better').textContent = r.better;
+    renderResult(r);
     lastResult = { text: text, corrected: r.corrected, advice: r.advice };
     askHistory = [];
     $('askAnswer').innerHTML = '';
-    $('phraseHint').textContent = r.phrase_hint;
-    $('hintArea').hidden = !r.phrase_hint;
-    $('resultBox').hidden = false;
     if (r.used) {
       const scene = r.scene || '写真';
       if (scenesDone.indexOf(scene) < 0) scenesDone.push(scene);
@@ -548,6 +573,7 @@ async function send() {
     $('input').value = '';
     setStatus('');
     speak([r.better]); // もっと自然な言い方を読み上げる
+    saveSession();
   } catch (e) {
     history.pop();
     setStatus('エラー: ' + e.message);
@@ -582,6 +608,7 @@ $('askBtn').onclick = async () => {
     });
     askHistory.push({ role: 'assistant', text: data.answer });
     wait.textContent = 'AI: ' + data.answer;
+    saveSession();
   } catch (e) {
     askHistory.pop();
     wait.textContent = 'Error: ' + e.message;
@@ -590,11 +617,51 @@ $('askBtn').onclick = async () => {
   }
 };
 
+// ----- 前回の続き（次の写真を押すまで、開き直しても同じ写真と会話を残す） -----
+const SESSION_KEY = 'pte_session';
+function saveSession() {
+  if (!imageUrl) return;
+  const s = {
+    imageUrl: imageUrl, imageIsOwn: imageIsOwn, targets: targets, core: core, scenesDone: scenesDone,
+    history: history, askHistory: askHistory, lastResult: lastResult, lastR: lastR,
+    credit: $('credit').innerHTML, logHtml: $('log').innerHTML, logOpen: !$('logBox').hidden,
+    askHtml: $('askAnswer').innerHTML, inputText: $('input').value, askText: $('questionInput').value
+  };
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); } catch (e) {}
+}
+function restoreSession() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(SESSION_KEY)); } catch (e) {}
+  if (!s || !s.imageUrl) return false;
+  imageUrl = s.imageUrl;
+  imageIsOwn = !!s.imageIsOwn;
+  targets = s.targets || [];
+  core = s.core || null;
+  scenesDone = s.scenesDone || [];
+  history = s.history || [];
+  askHistory = s.askHistory || [];
+  lastResult = s.lastResult || null;
+  $('photo').src = imageUrl;
+  $('credit').innerHTML = s.credit || '';
+  $('log').innerHTML = s.logHtml || '';
+  $('logBox').hidden = !s.logOpen;
+  $('askAnswer').innerHTML = s.askHtml || '';
+  $('input').value = s.inputText || '';
+  $('questionInput').value = s.askText || '';
+  if (s.lastR) renderResult(s.lastR); else $('resultBox').hidden = true;
+  showLesson();
+  updatePinBtn();
+  return true;
+}
+// アプリを切り替えたとき・閉じたときにも、今の状態を覚えておく
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveSession(); });
+window.addEventListener('pagehide', saveSession);
+
 // 開いたときは写真を読み込まない（通信を節約するため、「次の写真」を押したときだけ読み込む）
 setStatus('「次の写真」を押すと写真が出ます');
 renderGame();
 updatePinBtn();
-if (loadPin()) nextPhoto(true); // 固定中なら、開いたときに同じ写真と単語を出す
+if (!restoreSession() && loadPin()) nextPhoto(true); // 前の続きを戻す。なければ、固定中の写真を出す
 </script>
 </body>
 </html>
