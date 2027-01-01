@@ -19,7 +19,12 @@
   button:active { transform: translateY(2px); box-shadow: 0 1px 0 #e0a92e; }
   button.main { background: #ff6fa8; color: #fff; box-shadow: 0 3px 0 #d94f87; }
   #nextBtn { background: #ff9ecb; color: #fff; box-shadow: 0 3px 0 #d96fa0; }
-  #micBtn { background: #3cc6a5; color: #fff; box-shadow: 0 3px 0 #22a185; }
+  #micBtn { background: #3cc6a5; color: #fff; box-shadow: 0 6px 0 #22a185; font-size: 24px; padding: 18px 30px; min-width: 180px; }
+  #input { height: 150px; font-size: 18px; }
+  body { padding-bottom: 90px; }
+  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; padding: 8px; background: #fff; box-shadow: 0 -3px 10px rgba(0,0,0,0.08); z-index: 10; }
+  .tabbtn { flex: 1; margin: 0; font-size: 20px; padding: 14px 8px; background: #eef6ff; color: #2f6cd6; box-shadow: 0 4px 0 #bcd6f5; }
+  .tabbtn.on { background: #4d8dff; color: #fff; box-shadow: 0 4px 0 #2f6cd6; }
   #sendBtn { background: #4d8dff; color: #fff; box-shadow: 0 3px 0 #2f6cd6; }
   #exampleBtn { background: #b79cff; color: #fff; box-shadow: 0 3px 0 #8f6fe0; }
   #speakBtn { background: #ffb020; color: #fff; box-shadow: 0 3px 0 #d98e00; }
@@ -85,6 +90,7 @@
   <label><input id="ownOnly" type="checkbox"> 自分の写真だけ</label>
 </div>
 
+<div id="tabLearn">
 <div class="box purple" id="phraseBox" hidden>
   <div class="label">今回の単語（単語帳から）</div>
   <p id="coreWord"></p>
@@ -143,6 +149,9 @@
   </div>
 </div>
 
+</div>
+
+<div id="tabRecord" hidden>
 <div class="box green" id="gameBox">
   <div class="label">がんばりカード</div>
   <div class="stat">
@@ -159,12 +168,28 @@
   <div class="label">図鑑（使えた場面）</div>
   <p id="zukan">まだありません</p>
 </div>
+</div>
+
+<nav class="tabbar">
+  <button id="tabBtnLearn" class="tabbtn on">🎤 学習</button>
+  <button id="tabBtnRecord" class="tabbtn">📊 記録</button>
+</nav>
 
 <script>
 // ===== ここに手順2でメモしたGASのURL（最後が /exec）を貼る =====
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbxozJtHfVnpsUhg1qLLx6wIHQcHeaJcFeq8HS-skLm4lI_jIukH6pyumYgdRtgkorr_/exec';
 
 const $ = (id) => document.getElementById(id);
+function showTab(name) {
+  const learn = name === 'learn';
+  $('tabLearn').hidden = !learn;
+  $('tabRecord').hidden = learn;
+  $('tabBtnLearn').classList.toggle('on', learn);
+  $('tabBtnRecord').classList.toggle('on', !learn);
+  window.scrollTo(0, 0);
+}
+$('tabBtnLearn').onclick = () => showTab('learn');
+$('tabBtnRecord').onclick = () => showTab('record');
 let imageUrl = null;
 let imageIsOwn = false; // いまの写真が自分の写真かどうか
 let history = [];     // この写真での会話のやり取り
