@@ -477,7 +477,28 @@ function speakSeq(items) {
     speechSynthesis.speak(u);
   });
 }
-$('speakBtn').onclick = () => speakSeq(lastSeq);
+// Google Cloud の声（Chirp 3 HD）で、順番に読む。失敗したときは、スマホの声で読む
+let curAudio = null;
+async function playCloud(items) {
+  speechSynthesis.cancel();
+  if (curAudio) { curAudio.pause(); curAudio = null; }
+  for (const it of items) {
+    if (!it.text) continue;
+    try {
+      const data = await callGas({ action: 'speak', text: it.text });
+      await new Promise((resolve) => {
+        const a = new Audio('data:audio/mp3;base64,' + data.audio);
+        curAudio = a;
+        a.onended = resolve;
+        a.onerror = resolve;
+        a.play().catch(resolve);
+      });
+    } catch (e) {
+      speakSeq([it]);
+    }
+  }
+}
+$('speakBtn').onclick = () => playCloud(lastSeq);
 
 // ----- 会話の記録 -----
 function addLog(who, text) {
@@ -644,7 +665,7 @@ async function send() {
     history.push({ role: 'assistant', text: r.reply });
     $('input').value = '';
     setStatus('');
-    speakSeq(lastSeq); // 直した文・もっと自然な言い方を、セリフつきで読み上げる
+    playCloud(lastSeq); // 直した文・もっと自然な言い方を、セリフつきで読み上げる
     saveSession();
   } catch (e) {
     history.pop();
@@ -683,9 +704,7 @@ $('askBtn').onclick = async () => {
     askHistory.push({ role: 'assistant', text: data.answer });
     wait.textContent = 'AI: ' + data.answer;
     // 答えを読み上げる（「もう一度聞く」は結果の文を読むままにする）
-    const keepSpeech = lastSpeech;
-    speak([data.answer]);
-    lastSpeech = keepSpeech;
+    playCloud([{ text: data.answer }]);
     saveSession();
   } catch (e) {
     askHistory.pop();
