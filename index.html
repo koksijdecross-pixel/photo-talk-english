@@ -35,6 +35,10 @@
   .ask-row #askAnswer { margin: 8px 0 0; flex: 1; min-width: 160px; max-height: 40vh; overflow-y: auto; }
   .ask-buttons { display: flex; flex-direction: row; gap: 8px; flex: none; align-items: center; }
   #weeklyResult, #lastStars { white-space: pre-wrap; }
+  .bubble { max-width: 85%; padding: 8px 12px; border-radius: 16px; margin: 6px 0; font-size: 16px; line-height: 1.5; }
+  .bubble b { display: block; font-size: 12px; opacity: 0.8; }
+  .bubble.me { margin-left: auto; background: #e3f0ff; color: #1d4f9f; border-bottom-right-radius: 4px; }
+  .bubble.ai { margin-right: auto; background: #f3ecff; color: #4b2aa0; border-bottom-left-radius: 4px; }
   #cefrChart { display: block; width: 100%; height: auto; }
   .better-row { display: flex; align-items: center; gap: 8px; }
   .better-text { flex: 1; min-width: 0; }
@@ -155,7 +159,7 @@
   <div class="label">アドバイス</div><p id="advice"></p>
   <div id="hintArea" hidden><div class="label">コアイメージから見ると</div><p id="phraseHint"></p></div>
   <div class="label">AIに質問する</div>
-  <textarea id="questionInput" placeholder="例: なぜ is ではなく has なの？"></textarea>
+  <textarea id="questionInput" hidden></textarea>
   <div class="ask-row">
     <div class="ask-buttons">
       <button id="askMicBtn" class="main">話す</button>
@@ -493,6 +497,16 @@ function toggleMic(btn, target) {
   listening = true;
   btn.textContent = '止める';
 }
+// 聞き取りを止めて、止まり終わるまで待つ（送信のとき、文章を取りこぼさないため）
+function stopMicAndWait() {
+  return new Promise((resolve) => {
+    if (!rec || !listening) return resolve();
+    const prev = rec.onend;
+    const t = setTimeout(() => { rec.onend = prev; resolve(); }, 1500);
+    rec.onend = (e) => { clearTimeout(t); rec.onend = prev; if (prev) prev(e); resolve(); };
+    rec.stop();
+  });
+}
 $('micBtn').onclick = () => toggleMic($('micBtn'), 'input');
 $('askMicBtn').onclick = () => toggleMic($('askMicBtn'), 'questionInput');
 
@@ -690,6 +704,7 @@ function renderResult(r) {
 
 // ----- 送信してAIの返事を受け取る -----
 async function send() {
+  await stopMicAndWait();
   const text = $('input').value.trim();
   if (!text) { setStatus('英語を話すか、入力してください'); return; }
   if (weekly && weekly.on) return weeklySend(text);
@@ -734,6 +749,7 @@ $('sendBtn').onclick = send;
 
 // ----- AIに質問する（直前の結果について） -----
 $('askBtn').onclick = async () => {
+  await stopMicAndWait();
   const q = $('questionInput').value.trim();
   if (!q) { setStatus('質問を書いてから押してください'); return; }
   if (!lastResult) return;
@@ -743,14 +759,20 @@ $('askBtn').onclick = async () => {
   // 会話として画面に出す（あなた → AI の順）
   const addLine = (who, text) => {
     const p = document.createElement('p');
-    p.textContent = who + ': ' + text;
+    p.className = 'bubble ' + (who === 'あなた' ? 'me' : 'ai');
+    const b = document.createElement('b');
+    b.textContent = who;
+    const t = document.createElement('span');
+    t.textContent = text;
+    p.appendChild(b);
+    p.appendChild(t);
     $('askAnswer').appendChild(p);
-    return p;
+    return t; // 後から文字だけ差し替えられるように、文字の部分を返す
   };
-  addLine('You', q);
+  addLine('あなた', q);
   $('questionInput').value = '';
   askHistory.push({ role: 'user', text: q });
-  const wait = addLine('AI', '...');
+  const wait = addLine('AI', '考えています...');
   try {
     const data = await callGas({
       action: 'ask', provider: $('provider').value,
@@ -758,13 +780,13 @@ $('askBtn').onclick = async () => {
       text: lastResult.text, corrected: lastResult.corrected, advice: lastResult.advice
     });
     askHistory.push({ role: 'assistant', text: data.answer });
-    wait.textContent = 'AI: ' + data.answer;
+    wait.textContent = data.answer;
     // 答えを読み上げる（「もう一度聞く」は結果の文を読むままにする）
     playCloud([{ text: data.answer }]);
     saveSession();
   } catch (e) {
     askHistory.pop();
-    wait.textContent = 'Error: ' + e.message;
+    wait.textContent = 'エラー：' + e.message;
   } finally {
     $('askBtn').disabled = false;
   }
