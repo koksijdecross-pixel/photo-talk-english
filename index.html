@@ -20,7 +20,7 @@
   button.main { background: #ff6fa8; color: #fff; box-shadow: 0 3px 0 #d94f87; }
   #nextBtn { background: #ff9ecb; color: #fff; box-shadow: 0 3px 0 #d96fa0; }
   #micBtn { background: #3cc6a5; color: #fff; box-shadow: 0 4px 0 #22a185; }
-  #micBtn, #nextBtn, #sendBtn { font-size: 16px; padding: 12px 20px; min-width: 120px; margin-top: 8px; }
+  #micBtn, #nextBtn, #sendBtn, #askMicBtn, #askBtn { font-size: 16px; padding: 12px 20px; min-width: 120px; margin-top: 8px; }
   #input { height: 150px; font-size: 18px; }
   body { padding-bottom: 90px; }
   .tabbar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; padding: 8px; background: #fff; box-shadow: 0 -3px 10px rgba(0,0,0,0.08); z-index: 10; }
@@ -33,7 +33,9 @@
   .ask-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .ask-row #askBtn { margin: 8px 0 0; flex: none; }
   .ask-row #askAnswer { margin: 8px 0 0; flex: 1; min-width: 160px; max-height: 40vh; overflow-y: auto; }
-  .ask-buttons { display: flex; flex-direction: column; flex: none; }
+  .ask-buttons { display: flex; flex-direction: row; gap: 8px; flex: none; align-items: center; }
+  #weeklyResult, #lastStars { white-space: pre-wrap; }
+  #cefrChart { display: block; width: 100%; height: auto; }
   .better-row { display: flex; align-items: center; gap: 8px; }
   .better-text { flex: 1; min-width: 0; }
   .better-row #speakBtn { margin: 8px 0 0; flex: none; }
@@ -123,12 +125,25 @@
   <button id="sendBtn">送信</button>
 </div>
 
+<div class="box yellow" id="weeklyBox">
+  <div class="label">今週のレッスン（写真について、AIと6往復の会話）</div>
+  <button id="weeklyStartBtn">今週のレッスンを始める</button>
+  <button id="weeklyStopBtn" hidden>中止</button>
+  <div id="weeklyLog"></div>
+  <p id="weeklyResult"></p>
+</div>
+
 <div class="box green" id="logBox" hidden>
   <div class="label">この写真での会話</div>
   <div id="log"></div>
 </div>
 
 <p id="status"></p>
+
+<div class="box green" id="scoreBox" hidden>
+  <p id="lastStars"></p>
+  <p id="cefrNow"></p>
+</div>
 
 <div class="box yellow" id="resultBox" hidden>
   <div class="label">直した文</div><p id="corrected" class="red"></p>
@@ -163,11 +178,17 @@
     <div>今週の勉強<b id="weekTime">0分</b></div>
     <div>今月の勉強<b id="monthTime">0分</b></div>
   </div>
-  <p id="lastStars"></p>
   <div class="label" id="calTitle">今月のカレンダー</div>
   <div class="cal" id="cal"></div>
   <div class="label">図鑑（使えた場面）</div>
   <p id="zukan">まだありません</p>
+</div>
+
+<div class="box purple" id="cefrBox">
+  <div class="label">英語レベルの成長（週ごとの平均）</div>
+  <p id="cefrThis"></p>
+  <svg id="cefrChart" viewBox="0 0 340 230" role="img" aria-label="英語レベルの成長グラフ"></svg>
+  <p class="credit">横：週（月曜始まり）　縦：CEFR（A1〜C2）。5段階の目盛りで、線が上がるほどレベルが上がっています</p>
 </div>
 </div>
 
@@ -380,6 +401,7 @@ async function nextPhoto(openPinned) {
     core = $('lessonOn').checked ? (pin.core || null) : null;
     showLesson();
     setStatus('固定中：同じ写真と単語です');
+    resetWeekly();
     updatePinBtn();
     saveSession();
     return;
@@ -416,6 +438,7 @@ async function nextPhoto(openPinned) {
   $('input').value = '';
   speechSynthesis.cancel();
   setStatus('');
+  resetWeekly();
   loadPhrases().then(saveSession);
 }
 $('photo').onerror = () => setStatus('写真が表示されないときは「次の写真」を押してください');
@@ -596,6 +619,7 @@ function renderGame() {
   $('monthTime').textContent = fmtMin(mo);
   $('zukan').textContent = p.scenes.length ? p.scenes.join('、') : 'まだありません';
   renderCal(p);
+  renderCefr(p);
 }
 // 時間を「○分」「○時間○分」で表す
 function fmtMin(ms) {
@@ -634,10 +658,8 @@ function recordLesson(input, r) {
     const sc = r.scene || '写真';
     if (p.scenes.indexOf(sc) < 0) p.scenes.push(sc);
   }
+  addCefr(p, r.cefr, r.cefr_step);
   saveProg(p);
-  $('lastStars').textContent = score
-    ? 'さっきのレッスン： ' + score + '点（10点満点・ネイティブに通じやすさ）'
-    : 'さっきのレッスン： 採点できませんでした';
   renderGame();
 }
 
@@ -656,6 +678,13 @@ function renderResult(r) {
   $('better').textContent = r.better;
   $('phraseHint').textContent = r.phrase_hint;
   $('hintArea').hidden = !r.phrase_hint;
+  const sc = Number(r.score);
+  $('lastStars').textContent = (sc >= 1 && sc <= 10)
+    ? 'さっきのレッスン： ' + sc + '点（10点満点・ネイティブに通じやすさ）'
+    : 'さっきのレッスン： 採点できませんでした';
+  const lv = cefrText(r.cefr, r.cefr_step);
+  $('cefrNow').textContent = lv ? 'この文の英語レベル（目安）： ' + lv : '';
+  $('scoreBox').hidden = false;
   $('resultBox').hidden = false;
 }
 
@@ -663,6 +692,7 @@ function renderResult(r) {
 async function send() {
   const text = $('input').value.trim();
   if (!text) { setStatus('英語を話すか、入力してください'); return; }
+  if (weekly && weekly.on) return weeklySend(text);
   if (imageUrl === null) return;
 
   // iPhoneで読み上げを有効にするためのおまじない（ボタンを押した瞬間に一度だけ呼ぶ）
@@ -740,13 +770,181 @@ $('askBtn').onclick = async () => {
   }
 };
 
+// ----- CEFR（英語のレベル）：A1〜C2を、それぞれ5段階に分けて数える -----
+const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+// 表示： A2 ■■■□□（A2の中の真ん中）
+function cefrLabel(v) {
+  const r = Math.max(0, Math.min(29, Math.round(v)));
+  const step = (r % 5) + 1;
+  return CEFR_LEVELS[Math.floor(r / 5)] + ' ' + '■'.repeat(step) + '□'.repeat(5 - step);
+}
+// 判定（レベルと段階）を、表示用の文字にする（正しくなければ空）
+function cefrText(level, step) {
+  const i = CEFR_LEVELS.indexOf(level);
+  const st = Number(step);
+  if (i < 0 || !(st >= 1 && st <= 5)) return '';
+  return cefrLabel(i * 5 + st - 1);
+}
+// 判定を、グラフ用の数字（A1の下=0 〜 C2の上=29）にして、記録に足す
+function addCefr(p, level, step) {
+  const i = CEFR_LEVELS.indexOf(level);
+  const st = Number(step);
+  if (i < 0 || !(st >= 1 && st <= 5)) return;
+  p.cefr = p.cefr || [];
+  p.cefr.push({ d: keyOf(new Date()), v: i * 5 + (st - 1) });
+}
+// 日付（YYYY-MM-DD）の週の月曜の日付
+function weekKey(dStr) {
+  const d = new Date(dStr + 'T00:00:00');
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return keyOf(d);
+}
+// 週ごとの平均
+function weeklyAverages(list) {
+  const m = {};
+  list.forEach((e) => { const k = weekKey(e.d); (m[k] = m[k] || []).push(e.v); });
+  return Object.keys(m).sort().map((k) => ({
+    week: k,
+    n: m[k].length,
+    avg: m[k].reduce((a, b) => a + b, 0) / m[k].length
+  }));
+}
+// 成長グラフ（週ごとの平均を線でつなぐ。縦の目盛りはCEFRのレベル）
+function renderCefr(p) {
+  const weeks = weeklyAverages(p.cefr || []);
+  const svg = $('cefrChart');
+  if (weeks.length === 0) {
+    $('cefrThis').textContent = 'まだ判定がありません。レッスンを送ると、ここに出ます';
+    svg.innerHTML = '';
+    return;
+  }
+  const last = weeks[weeks.length - 1];
+  $('cefrThis').textContent = '直近の週（' + last.week.slice(5).replace('-', '/') + '〜）の目安： ' +
+    cefrLabel(last.avg) + '（判定' + last.n + '回の平均）';
+  const W = 340, H = 230, L = 50, R = 14, T = 10, B = 28;
+  const vmin = -0.5, vmax = 29.5;
+  const y = (v) => T + (vmax - v) / (vmax - vmin) * (H - T - B);
+  const n = weeks.length;
+  const x = (i) => (n === 1 ? (L + W - R) / 2 : L + i * (W - L - R) / (n - 1));
+  let s = '';
+  for (let i = 0; i <= 6; i++) {
+    const yy = y(i * 5 - 0.5);
+    s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '" stroke="#ddd" stroke-dasharray="4 4"/>';
+  }
+  CEFR_LEVELS.forEach((lv, i) => {
+    s += '<text x="6" y="' + (y(i * 5 + 2) + 5) + '" font-size="14" font-weight="bold" fill="#5a3d00">' + lv + '</text>';
+  });
+  if (n > 1) {
+    const pts = weeks.map((w, i) => x(i) + ',' + y(w.avg)).join(' ');
+    s += '<polyline points="' + pts + '" fill="none" stroke="#ff6fa8" stroke-width="3"/>';
+  }
+  weeks.forEach((w, i) => {
+    s += '<circle cx="' + x(i) + '" cy="' + y(w.avg) + '" r="5" fill="#ff6fa8"/>';
+    s += '<text x="' + x(i) + '" y="' + (H - 8) + '" font-size="10" text-anchor="middle" fill="#555">' + w.week.slice(5).replace('-', '/') + '</text>';
+  });
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  svg.innerHTML = s;
+}
+
+// ----- 週一回のレッスン（写真について、AIと6往復の会話。全部文字で残す） -----
+const WEEKLY_TURNS = 6;
+let weekly = null; // { on, turns, history, lines, result }
+function resetWeekly() { weekly = null; weeklyRender(); }
+function weeklyRender() {
+  const log = $('weeklyLog');
+  log.innerHTML = '';
+  ((weekly && weekly.lines) || []).forEach((l) => {
+    const p = document.createElement('p');
+    p.textContent = l.who + '： ' + l.text;
+    log.appendChild(p);
+  });
+  const on = !!(weekly && weekly.on);
+  $('weeklyStartBtn').hidden = on;
+  $('weeklyStopBtn').hidden = !on;
+  let t = '';
+  if (weekly && weekly.result) {
+    t = 'よかった点： ' + weekly.result.good + '\nアドバイス： ' + weekly.result.advice +
+      '\n今回の英語レベル（目安）： ' + (weekly.result.level || '判定できませんでした');
+  } else if (on) {
+    t = '会話のあと、ここに結果が出ます（' + weekly.turns + '/' + WEEKLY_TURNS + '回）';
+  }
+  $('weeklyResult').textContent = t;
+}
+// AIに1往復分を頼む（final のときは、最後の判定も受け取る）
+async function weeklyCall(final) {
+  setStatus('AIが考えています...');
+  $('sendBtn').disabled = true;
+  $('weeklyStartBtn').disabled = true;
+  try {
+    const photo = imageIsOwn ? { imageData: imageUrl } : { imageUrl: imageUrl };
+    const data = await callGas(Object.assign({
+      action: 'weekly', provider: $('provider').value, final: final, history: weekly.history
+    }, photo));
+    const r = data.result;
+    weekly.history.push({ role: 'assistant', text: r.reply });
+    weekly.lines.push({ who: 'AI', text: r.reply });
+    if (final) {
+      weekly.on = false;
+      const p = loadProg();
+      addCefr(p, r.cefr, r.cefr_step);
+      saveProg(p);
+      weekly.result = { good: r.good, advice: r.advice, level: cefrText(r.cefr, r.cefr_step) };
+      renderGame();
+    }
+    weeklyRender();
+    setStatus('');
+    playCloud([{ text: r.reply }]);
+    saveSession();
+    return true;
+  } catch (e) {
+    setStatus('エラー: ' + e.message);
+    return false;
+  } finally {
+    $('sendBtn').disabled = false;
+    $('weeklyStartBtn').disabled = false;
+  }
+}
+// learner の1回分の発言を受け取り、AIに返してもらう
+async function weeklySend(text) {
+  speechSynthesis.speak(new SpeechSynthesisUtterance(''));
+  weekly.history.push({ role: 'user', text: text });
+  weekly.lines.push({ who: 'あなた', text: text });
+  weekly.turns++;
+  $('input').value = '';
+  weeklyRender();
+  const ok = await weeklyCall(weekly.turns >= WEEKLY_TURNS);
+  if (!ok) { // 失敗したら、発言を取り消して、文字を戻す
+    weekly.history.pop();
+    weekly.lines.pop();
+    weekly.turns--;
+    weeklyRender();
+    $('input').value = text;
+  }
+}
+$('weeklyStartBtn').onclick = async () => {
+  if (!imageUrl) { setStatus('先に「次の写真」を押して、写真を出してください'); return; }
+  speechSynthesis.speak(new SpeechSynthesisUtterance(''));
+  weekly = { on: true, turns: 0, history: [{ role: 'user', text: "Let's start the lesson about this photo." }], lines: [], result: null };
+  weeklyRender();
+  const ok = await weeklyCall(false);
+  if (!ok) { weekly = null; weeklyRender(); }
+};
+$('weeklyStopBtn').onclick = () => {
+  if (!weekly) return;
+  weekly.on = false;
+  weekly.result = null;
+  weeklyRender();
+  saveSession();
+  setStatus('レッスンを中止しました');
+};
+
 // ----- 前回の続き（次の写真を押すまで、開き直しても同じ写真と会話を残す） -----
 const SESSION_KEY = 'pte_session';
 function saveSession() {
   if (!imageUrl) return;
   const s = {
     imageUrl: imageUrl, imageIsOwn: imageIsOwn, targets: targets, core: core, scenesDone: scenesDone,
-    history: history, askHistory: askHistory, lastResult: lastResult, lastR: lastR,
+    history: history, askHistory: askHistory, lastResult: lastResult, lastR: lastR, weekly: weekly,
     credit: $('credit').innerHTML, logHtml: $('log').innerHTML, logOpen: !$('logBox').hidden,
     askHtml: $('askAnswer').innerHTML, inputText: $('input').value, askText: $('questionInput').value
   };
@@ -774,6 +972,8 @@ function restoreSession() {
   if (s.lastR) renderResult(s.lastR); else $('resultBox').hidden = true;
   showLesson();
   updatePinBtn();
+  weekly = s.weekly || null;
+  weeklyRender();
   return true;
 }
 // アプリを切り替えたとき・閉じたときにも、今の状態を覚えておく
