@@ -149,6 +149,9 @@
     <div>今日<b id="todayCount">0</b>回</div>
     <div>連続<b id="streak">0</b>日</div>
     <div>今週<b id="weekCount">0</b>回</div>
+    <div>今日の勉強<b id="todayTime">0分</b></div>
+    <div>今週の勉強<b id="weekTime">0分</b></div>
+    <div>今月の勉強<b id="monthTime">0分</b></div>
   </div>
   <p id="lastStars"></p>
   <div class="label" id="calTitle">今月のカレンダー</div>
@@ -390,7 +393,12 @@ async function nextPhoto(openPinned) {
   loadPhrases().then(saveSession);
 }
 $('photo').onerror = () => setStatus('写真が表示されないときは「次の写真」を押してください');
-$('nextBtn').onclick = nextPhoto;
+$('nextBtn').onclick = () => {
+  studyPause();          // 前の写真の分を、先に記録する
+  studyActive = true;    // 「次の写真」を押したところから、勉強の時間を数え始める
+  studyStart = Date.now();
+  nextPhoto();
+};
 
 // ----- 声を文字にする（音声認識） -----
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -528,9 +536,45 @@ function renderGame() {
   $('todayCount').textContent = p.days[keyOf(new Date())] || 0;
   $('streak').textContent = streak(p);
   $('weekCount').textContent = w;
+  // 勉強の時間（今日・今週・今月）
+  const t = p.time || {};
+  const now = new Date();
+  $('todayTime').textContent = fmtMin(t[keyOf(now)] || 0);
+  let wk = 0;
+  for (let i = 0; i <= (now.getDay() + 6) % 7; i++) { const x = new Date(now); x.setDate(now.getDate() - i); wk += t[keyOf(x)] || 0; }
+  $('weekTime').textContent = fmtMin(wk);
+  const prefix = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  let mo = 0;
+  Object.keys(t).forEach((k) => { if (k.indexOf(prefix) === 0) mo += t[k]; });
+  $('monthTime').textContent = fmtMin(mo);
   $('zukan').textContent = p.scenes.length ? p.scenes.join('、') : 'まだありません';
   renderCal(p);
 }
+// 時間を「○分」「○時間○分」で表す
+function fmtMin(ms) {
+  const m = Math.round(ms / 60000);
+  if (m < 60) return m + '分';
+  return Math.floor(m / 60) + '時間' + (m % 60) + '分';
+}
+
+// ----- 勉強時間（「次の写真」を押してから、アプリを離れる・閉じるまで） -----
+let studyActive = false; // 「次の写真」を押して、練習が始まっているか
+let studyStart = null;   // 今の計測が始まった時刻（画面を見ている間だけ）
+function studyPause() {
+  if (studyStart === null) return;
+  const ms = Date.now() - studyStart;
+  studyStart = null;
+  const p = loadProg();
+  p.time = p.time || {};
+  const k = keyOf(new Date());
+  p.time[k] = (p.time[k] || 0) + ms;
+  saveProg(p);
+  renderGame();
+}
+function studyResume() {
+  if (studyActive && studyStart === null) studyStart = Date.now();
+}
+
 function recordLesson(input, r) {
   // 10点満点（AIが「ネイティブに通じやすさ」で判定）
   const sc = Number(r.score);
@@ -688,8 +732,11 @@ function restoreSession() {
   return true;
 }
 // アプリを切り替えたとき・閉じたときにも、今の状態を覚えておく
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveSession(); });
-window.addEventListener('pagehide', saveSession);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { studyPause(); saveSession(); }
+  else studyResume();
+});
+window.addEventListener('pagehide', () => { studyPause(); saveSession(); });
 
 // 開いたときは写真を読み込まない（通信を節約するため、「次の写真」を押したときだけ読み込む）
 setStatus('「次の写真」を押すと写真が出ます');
